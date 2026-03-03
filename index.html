@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Mi Web Online</title>
+    <style>
+        body { font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; background-color: #f4f4f9; }
+        .botones { display: flex; gap: 20px; }
+        button { padding: 15px 25px; font-size: 18px; cursor: pointer; border: none; border-radius: 8px; color: white; transition: 0.2s; }
+        .btn-azul { background-color: #007bff; }
+        .btn-verde { background-color: #28a745; }
+        button:hover { transform: scale(1.05); opacity: 0.9; }
+    </style>
+    <script>
+        // variable global de puntos
+        let puntos = 0;
+
+        function opcionESP32() {
+            window.open('https://app.arduino.cc/sketches/1f1149c9-9de7-4a85-bcb5-d3cc190b30af?view-mode=preview', '_blank');
+            alert('Para usar la ESP32, instala las siguientes librerías:\n\n1. En Arduino IDE, ve a File > Preferences\n2. Agrega esta URL en "Additional Boards Manager URLs":\nhttps://espressif.github.io/arduino-esp32/package_esp32_dev_index.json\n\n3. Instala estas librerías:\n   • ESP32-HUB75-Matrix\n   • Adafruit GFX\n\nPuedes instalarlas desde Sketch > Include Library > Manage Libraries');
+        }
+        
+        function opcionOnline() {
+            // mostrar una nueva vista con dos elecciones más el contador de puntos
+            const pts = puntos || 0;
+            document.body.innerHTML = `
+                <div style="position: absolute; top: 20px; right: 20px; font-size: 18px;">
+                    Tengo ${pts} puntos
+                </div>
+                <h1>Juego online</h1>
+                <p>Elige una de las siguientes opciones:</p>
+                <div class="botones">
+                    <button class="btn-azul" onclick="alert('Has seleccionado la opción A')">Opción A</button>
+                    <button class="btn-verde" onclick="alert('Has seleccionado la opción B')">Opción B</button>
+                </div>
+            `;
+        }
+    </script>
+</head>
+<body>
+    <h1>Bienvenido a mi proyecto</h1>
+    <p>Selecciona una de las dos opciones:</p>
+    <div class="botones">
+        <button class="btn-azul" onclick="opcionESP32()">¿Tiene una ESP32 conectada?</button>
+        <button class="btn-verde" onclick="opcionOnline()">¿Quiere jugar online?</button>
+    </div>
+</body>
+</html>
