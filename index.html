@@ -589,20 +589,6 @@ async function savePoints() {
         }
        
         function opcionOnline() {
-            const user = window.currentUser ? window.currentUser() : null;
-            if (!user) {
-                setView(`
-                    <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%;">
-                        <h1>Acceso requerido</h1>
-                        <p>Para jugar online, necesitas iniciar sesión con Google.</p>
-                        <button class="btn-verde" onclick="window.firebaseLogin()">Iniciar Sesión con Google</button>
-                        <div style="position: absolute; bottom: 20px; right: 20px;">
-                            <button class="btn-azul" onclick="vistaInicial()">Salir</button>
-                        </div>
-                    </div>
-                `);
-                return;
-            }
             // mostrar una nueva vista con dos elecciones más el contador de puntos
             const pts = puntos || 0;
             setView(`
@@ -1814,6 +1800,8 @@ async function savePoints() {
 
 
 
+            window.opcionesActuales = opciones.slice();
+            window.correctaActual = correcta;
             setView(`
                 <div style="position: absolute; top: 20px; right: 20px; font-size: 18px;">
                     Tengo ${puntos} puntos
@@ -1822,7 +1810,7 @@ async function savePoints() {
                 ${preguntaHTML}
                 <div id="feedback" style="margin-top: 20px;"></div>
                 <div class="botones">
-                    ${opciones.map((opt, i) => `<button class="${i % 2 === 0 ? 'btn-azul' : 'btn-verde'}" onclick="responder('${opt}', '${correcta}')">${opt}</button>`).join('')}
+                    ${opciones.map((opt, i) => `<button class="${i % 2 === 0 ? 'btn-azul' : 'btn-verde'}" onclick="responder(${i})">${opt}</button>`).join('')}
                 </div>
                 <div style="position: absolute; bottom: 20px; right: 20px;">
                     <button class="btn-azul" onclick="opcionGanarPuntos()">Salir</button>
@@ -1831,6 +1819,15 @@ async function savePoints() {
         }
        
         function responder(respuesta, correcta) {
+            if (typeof correcta === 'undefined') {
+                const seleccion = Number(respuesta);
+                if (!Number.isInteger(seleccion) || !window.opcionesActuales) {
+                    console.error('Respuesta inválida o opciones no cargadas', respuesta);
+                    return;
+                }
+                correcta = window.correctaActual;
+                respuesta = window.opcionesActuales[seleccion];
+            }
             const feedback = document.getElementById('feedback');
             let puntosNivel = 0;
             if (nivelActual === '3eso') puntosNivel = 10;
