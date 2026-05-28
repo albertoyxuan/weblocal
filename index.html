@@ -3,46 +3,1801 @@
 <head>
     <meta charset="UTF-8">
     <title>Mi Web Online</title>
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script type="module">
+        // Firebase imports
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js';
+        import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js';
+        import { getFirestore, doc, getDoc, setDoc, collection, getDocs, query, orderBy, limit } from 'https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore.js';
+
+        // Config
+        const firebaseConfig = {
+          apiKey: "AIzaSyDzJGli9cMSV-95X1xggfa-e3_g98ZcnA8",
+          authDomain: "ruletativa.firebaseapp.com",
+          projectId: "ruletativa",
+          storageBucket: "ruletativa.firebasestorage.app",
+          messagingSenderId: "232650439730",
+          appId: "1:232650439730:web:5c109aaeb7b46eca63902b",
+          measurementId: "G-K70W1S568N"
+        };
+
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const provider = new GoogleAuthProvider();
+
+        // Global variables
+        let currentUser = null;
+        window.authMessage = '';
+
+        function randomInt(min, max) {
+            return Math.floor(Math.random() * (max - min + 1)) + min;
+        }
+
+        function formatSigned(value) {
+            return value >= 0 ? `+${value}` : `${value}`;
+        }
+
+        function formatNumber(value, decimals = 2) {
+            return Number(value).toFixed(decimals);
+        }
+
+        // Functions
+                async function login() {
+                    try {
+                        const result = await signInWithPopup(auth, provider);
+                        currentUser = result.user;
+                        await loadPoints();
+                        vistaMenuPrincipal(); // go to main menu
+                        return;
+                    } catch (error) {
+                        console.warn('Popup sign-in failed:', error);
+                        if (error.code === 'auth/unauthorized-domain') {
+                            alert(
+                                'Dominio no autorizado por Firebase.\n\n' +
+                                'Este sitio está corriendo en un dominio que no está permitido en el proyecto Firebase.\n' +
+                                'Abre la app desde un dominio autorizado (por ejemplo, localhost si lo has configurado),\n' +
+                                'o añade el dominio actual en Firebase Console → Authentication → Sign-in method → Authorized domains.'
+                            );
+                            return;
+                        }
+                        alert(`Error de inicio de sesión: ${error.code} - ${error.message}`);
+                        try {
+                            // Fallback to redirect flow when popup is blocked or unsupported
+                            await signInWithRedirect(auth, provider);
+                        } catch (redirErr) {
+                            console.error('Redirect sign-in also failed:', redirErr);
+                            alert(`Error de redirección: ${redirErr.code} - ${redirErr.message}`);
+                        }
+                    }
+                }
+
+        async function logout() {
+          try {
+            await signOut(auth);
+            currentUser = null;
+            puntos = 0;
+            vistaInicial();
+          } catch (error) {
+            console.error('Error logging out:', error);
+          }
+        }
+async function savePoints() {
+  if (!currentUser) return;
+  try {
+    await setDoc(doc(db, 'usuarios', currentUser.uid), { 
+      puntos,
+      displayName: currentUser.displayName || 'Anónimo'
+    });
+  } catch (error) {
+    console.error('Error saving points:', error);
+  }
+}
+
+        async function loadPoints() {
+          if (!currentUser) return;
+          try {
+            const docSnap = await getDoc(doc(db, 'usuarios', currentUser.uid));
+            if (docSnap.exists()) {
+              puntos = docSnap.data().puntos || 0;
+            } else {
+              puntos = 0;
+            }
+          } catch (error) {
+            console.error('Error loading points:', error);
+          }
+        }
+
+        async function cargarLeaderboard() {
+          try {
+            const leaderboardQuery = query(
+              collection(db, 'usuarios'),
+              orderBy('puntos', 'desc'),
+              limit(5)
+            );
+            const querySnapshot = await getDocs(leaderboardQuery);
+            return querySnapshot.docs.map((docSnap) => {
+              const data = docSnap.data() || {};
+              return {
+                uid: docSnap.id,
+                displayName: data.displayName || 'Anónimo',
+                puntos: data.puntos || 0
+              };
+            });
+          } catch (error) {
+            console.error('Error cargando leaderboard:', error);
+            return [];
+          }
+        }
+
+        async function renderizarLeaderboard(containerId) {
+          const container = document.getElementById(containerId);
+          if (!container) return;
+          const leaderboard = await cargarLeaderboard();
+          const user = currentUser;
+          container.innerHTML = `
+            <div style="background:#111; color:#fff; padding:14px 16px; border:1px solid rgba(255,255,255,0.12); border-radius:14px; font-family:'Bebas Neue',sans-serif; box-shadow: 0 0 18px rgba(0,0,0,0.45);">
+              <h2 style="margin:0 0 12px; font-size:20px; color:#ffd700; letter-spacing:0.04em;">Top 5 Ranking</h2>
+              <ol style="margin:0; padding-left:18px; line-height:1.5;">
+                ${leaderboard.map((item, index) => {
+                  const color = index < 3 ? '#ffd700' : '#fff';
+                  const star = user && user.uid === item.uid ? ' ★' : '';
+                  return `<li style="margin-bottom:10px; color:${color}; font-size:15px; display:flex; justify-content:space-between; align-items:center;">
+                    <span>${index + 1}. ${item.displayName}${star}</span>
+                    <span style="color:#fff; font-weight:700;">${item.puntos}</span>
+                  </li>`;
+                }).join('')}
+              </ol>
+            </div>
+          `;
+        }
+
+        // Auth state listener
+        onAuthStateChanged(auth, async (user) => {
+          currentUser = user;
+          if (user) {
+            await loadPoints();
+            vistaMenuPrincipal();
+          } else {
+            puntos = 0;
+            vistaInicial();
+          }
+        });
+
+                // Handle redirect result if signInWithRedirect was used
+                (async () => {
+                    try {
+                        const redirectResult = await getRedirectResult(auth);
+                        if (redirectResult && redirectResult.user) {
+                            currentUser = redirectResult.user;
+                            await loadPoints();
+                            vistaMenuPrincipal();
+                        }
+                    } catch (err) {
+                        console.error('Redirect result error:', err);
+                        if (err.code === 'auth/unauthorized-domain') {
+                            alert(
+                                'Dominio no autorizado por Firebase al procesar el resultado de redirección.\n\n' +
+                                'Agrega este dominio en Firebase Console → Authentication → Sign-in method → Authorized domains.'
+                            );
+                        } else {
+                            alert(`Error al procesar el resultado de redirección: ${err.code} - ${err.message}`);
+                        }
+                    }
+                })();
+
+        // Expose functions to window
+        window.firebaseLogin = login;
+        window.firebaseLogout = logout;
+        window.savePoints = savePoints;
+        window.currentUser = () => currentUser;
+        window.cargarLeaderboard = cargarLeaderboard;
+        window.renderizarLeaderboard = renderizarLeaderboard;
+    </script>
     <style>
-        body { font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; background-color: #f4f4f9; }
+        body {
+            font-family: 'Bebas Neue', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            background: linear-gradient(135deg, #000000ef, #000000ef);
+            color: white;
+        }
         .botones { display: flex; gap: 20px; }
-        button { padding: 15px 25px; font-size: 18px; cursor: pointer; border: none; border-radius: 8px; color: white; transition: 0.2s; }
-        .btn-azul { background-color: #007bff; }
-        .btn-verde { background-color: #28a745; }
-        button:hover { transform: scale(1.05); opacity: 0.9; }
+        button {
+            padding: 15px 25px;
+            font-size: 25px;
+            cursor: pointer;
+            border: none;
+            border-radius: 0;
+            color: white;
+            transition: 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .btn-azul { background-color: rgb(253, 2, 2); color: white; }
+        .btn-verde { background-color: rgb(0, 0, 0); color: rgb(255, 255, 255); }
+        button:hover {
+            transform: scale(1.05);
+            opacity: 0.9;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.5);
+        }
+        /* large option styling */
+        .option-container { display: flex; width: 80%; justify-content: space-between; margin-top: 20px; }
+        .option-button {
+            flex: 1;
+            font-size: 34px;
+            padding: 30px;
+            margin: 0 10px;
+            border-radius: 0;
+        }
+        /* ensure heading centered */
+        .initial-header {
+            text-align: center;
+            margin-bottom: 40px;
+            font-size: 72px;
+        }
+        .subtitle {
+            font-size: 28px;
+            margin-top: 10px;
+            opacity: 0.8;
+        }
+
+        /* ruleta y juego de puntos */
+        .roulette-page {
+            color: #eee;
+            min-height: calc(100vh - 20px);
+            background: #0a0015;
+            padding: 16px;
+            box-sizing: border-box;
+        }
+        .roulette-page h1 {
+            margin: 12px 0;
+            color: #ffcc00;
+            text-shadow: 0 0 10px #ff0;
+            text-align: center;
+        }
+        .roulette-page #credits {
+            font-size: 1.8em;
+            color: #0f8;
+            margin: 8px auto 4px;
+            font-weight: bold;
+            text-align: center;
+        }
+        .roulette-page #status {
+            font-size: 1.2em;
+            color: #ffeb3b;
+            min-height: 1.6em;
+            text-align: center;
+            margin: 0 10px 15px;
+        }
+        .roulette-page .main-container {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: flex-start;
+            gap: 25px;
+            padding: 10px 15px;
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+        .roulette-page #wheel-side { flex: 0 0 480px; max-width: 45vw; }
+        .roulette-page #wheel-container { position: relative; width: 100%; aspect-ratio: 1 / 1; }
+        .roulette-page #canvas-wheel { width: 100%; height: 100%; }
+        .roulette-page #betting-side {
+            flex: 1;
+            min-width: 380px;
+            max-width: 620px;
+            transform: scale(0.88);
+            transform-origin: top left;
+        }
+        .roulette-page #betting-table {
+            background: #004400;
+            border: 5px solid #ffd700;
+            border-radius: 14px;
+            padding: 18px;
+            text-align: center;
+            box-shadow: 0 0 28px rgba(255, 215, 0, 0.35);
+        }
+        .roulette-page .bet-area { font-size: 1.25em; margin-bottom: 14px; color: #ff0; }
+        .roulette-page .chip-selector {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+        }
+        .roulette-page .chip {
+            width: 54px;
+            height: 54px;
+            border-radius: 50%;
+            border: 4px solid #fff;
+            box-shadow: 0 5px 10px rgba(0,0,0,0.6), inset 0 -4px 7px rgba(255,255,255,0.3);
+            font-size: 19px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .roulette-page .chip:hover { transform: scale(1.14); }
+        .roulette-page .chip.selected { box-shadow: 0 0 22px #ffff00, 0 5px 10px rgba(0,0,0,0.6); transform: scale(1.12); }
+        .roulette-page .layout-container { display: flex; justify-content: center; gap: 18px; margin-bottom: 18px; }
+        .roulette-page #number-grid {
+            display: grid;
+            grid-template-columns: repeat(12, 1fr);
+            gap: 4px;
+            background: #002200;
+            padding: 9px;
+            border: 4px solid #ffd700;
+            border-radius: 10px;
+            width: 680px;
+            max-width: 100%;
+        }
+        .roulette-page .bet-spot {
+            position: relative;
+            height: 56px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.35em;
+            font-weight: bold;
+            color: #fff;
+            border: 2px solid #ffd700;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.16s;
+            overflow: hidden;
+        }
+        .roulette-page .bet-spot:hover { filter: brightness(1.16); }
+        .roulette-page .bet-spot.red { background: #c00; }
+        .roulette-page .bet-spot.black { background: #111; }
+        .roulette-page .bet-spot.zero {
+            background: #006600;
+            font-size: 2.1em;
+            width: 72px;
+            height: 72px;
+            border-radius: 10px;
+            align-self: center;
+        }
+        .roulette-page .color-bets {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            margin: 20px 0;
+        }
+        .roulette-page .color-bet {
+            width: 140px;
+            height: 70px;
+            font-size: 1.4em;
+            font-weight: bold;
+            color: white;
+            border: 3px solid #ffd700;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .roulette-page .color-bet:hover { filter: brightness(1.2); transform: scale(1.05); }
+        .roulette-page .color-bet.red { background: #c00; }
+        .roulette-page .color-bet.black { background: #111; }
+        .roulette-page .placed-chip {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: 3px solid #fff;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.7), inset 0 -5px 8px rgba(255,255,255,0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 13px;
+            font-weight: bold;
+            color: #000;
+            z-index: 10;
+            pointer-events: none;
+            animation: chipPop 0.3s ease;
+        }
+        @keyframes chipPop {
+            0% { transform: scale(0.4) translateY(-8px); opacity: 0; }
+            70% { transform: scale(1.22); opacity: 1; }
+            100% { transform: scale(1); }
+        }
+        .roulette-page #controls { margin-top: 15px; text-align: center; }
+        .roulette-page #spin {
+            padding: 16px 60px;
+            font-size: 1.65em;
+            background: #c00;
+            border: none;
+            color: white;
+            border-radius: 10px;
+            cursor: pointer;
+            box-shadow: 0 0 22px #f00;
+            font-weight: bold;
+        }
+        .roulette-page #spin:disabled {
+            background: #444;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+        @media (max-width: 1100px) {
+            .roulette-page .main-container { flex-direction: column; align-items: center; }
+            .roulette-page #betting-side { transform: scale(0.95); transform-origin: top center; }
+            .roulette-page #number-grid { width: 640px; }
+        }
+        @media (max-width: 720px) {
+            .roulette-page #wheel-side { flex: 0 0 380px; max-width: 90vw; }
+            .roulette-page #betting-side { transform: scale(0.82); }
+            .roulette-page #number-grid { width: 100%; }
+            .roulette-page .color-bets { flex-direction: column; gap: 12px; }
+            .roulette-page .color-bet { width: 180px; }
+        }
     </style>
     <script>
-        // variable global de puntos
+        // estado global
         let puntos = 0;
+        let appContainer = null;
+        let nivelActual = null;
+        let temaSeleccionadoActual = null;
+        let subtemaActual = null;
+        let preguntasHechas = [];
+
+        function randomInt(min, max) {
+            return Math.floor(Math.random() * (max - min + 1)) + min;
+        }
+
+        function formatSigned(value) {
+            return value >= 0 ? `+${value}` : `${value}`;
+        }
+
+        function formatNumber(value, decimals = 2) {
+            return Number(value).toFixed(decimals);
+        }
+
+
+        // login functionality removed
+
+
+
+
+        const setView = (html) => {
+            if (!appContainer) return;
+            appContainer.innerHTML = html;
+        };
+
+
+
+
+        document.addEventListener('DOMContentLoaded', () => {
+            appContainer = document.getElementById('app');
+            if (!appContainer) {
+                console.error('No se encontró el contenedor #app');
+                return;
+            }
+
+
+
+
+            // login removed, simplemente mostramos la vista inicial
+            vistaInicial();
+        });
+
+
+
+
+
+
+
+
+        function vistaMenuPrincipal() {
+            const user = window.currentUser ? window.currentUser() : null;
+            const loginBtn = user ? `<button class="btn-verde" onclick="window.firebaseLogout()">Cerrar Sesión (${user.displayName})</button>` : `<button class="btn-verde" onclick="window.firebaseLogin()">Iniciar Sesión con Google</button>`;
+            setView(`
+                <div style="display:flex; flex-direction:column; align-items:center; justify-content:flex-start; height:100%;">
+                    <div style="position: absolute; top: 20px; right: 20px;">
+                        ${loginBtn}
+                    </div>
+                    <h1 class="initial-header">¡BIENVENIDO A MI PROYECTO!</h1>
+                    <p class="subtitle">Explora opciones emocionantes y diviértete aprendiendo</p>
+                    <div class="option-container">
+                        <button class="btn-azul option-button" onclick="vistaESP32()"><i class="fas fa-microchip"></i> ¿Tiene una ESP32 conectada?</button>
+                        <button class="btn-verde option-button" onclick="opcionOnline()"><i class="fas fa-globe"></i> ¿Quiere jugar online?</button>
+                    </div>
+                </div>
+            `);
+        }
+
+        function vistaInicial() {
+            setView(`
+                <div style="display:flex; flex-direction:column; align-items:center; justify-content:flex-start; height:100%;">
+                    <h1 class="initial-header">¡BIENVENIDO!</h1>
+                    <p class="subtitle">Elige cómo quieres continuar</p>
+                    <div class="option-container">
+                        <button class="btn-verde option-button" onclick="window.firebaseLogin()"><i class="fas fa-sign-in-alt"></i> Iniciar Sesión con Google</button>
+                        <button class="btn-azul option-button" onclick="vistaMenuPrincipal()"><i class="fas fa-play"></i> Jugar sin iniciar sesión</button>
+                    </div>
+                </div>
+            `);
+        }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        function vistaESP32() {
+            setView(`
+                <h1>Configuración ESP32</h1>
+                <p>Para usar la ESP32, instala las siguientes librerías:</p>
+                <ul>
+                    <li>En Arduino IDE, ve a File > Preferences</li>
+                    <li>Agrega esta URL en "Additional Boards Manager URLs":<br>https://espressif.github.io/arduino-esp32/package_esp32_dev_index.json</li>
+                    <li>Instala estas librerías:<br>• ESP32-HUB75-Matrix<br>• Adafruit GFX</li>
+                    <li>Puedes instalarlas desde Sketch > Include Library > Manage Libraries</li>
+                </ul>
+                <div style="position: absolute; bottom: 20px; right: 20px;">
+                    <button class="btn-azul" onclick="vistaInicial()">Salir</button>
+                </div>
+            `);
+            window.open('https://app.arduino.cc/sketches/1f1149c9-9de7-4a85-bcb5-d3cc190b30af?view-mode=preview', '_blank');
+        }
+
+
+
+
+
+
+
 
         function opcionESP32() {
-            window.open('https://app.arduino.cc/sketches/1f1149c9-9de7-4a85-bcb5-d3cc190b30af?view-mode=preview', '_blank');
-            alert('Para usar la ESP32, instala las siguientes librerías:\n\n1. En Arduino IDE, ve a File > Preferences\n2. Agrega esta URL en "Additional Boards Manager URLs":\nhttps://espressif.github.io/arduino-esp32/package_esp32_dev_index.json\n\n3. Instala estas librerías:\n   • ESP32-HUB75-Matrix\n   • Adafruit GFX\n\nPuedes instalarlas desde Sketch > Include Library > Manage Libraries');
+            vistaESP32();
         }
-        
+       
         function opcionOnline() {
+            const user = window.currentUser ? window.currentUser() : null;
+            if (!user) {
+                setView(`
+                    <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%;">
+                        <h1>Acceso requerido</h1>
+                        <p>Para jugar online, necesitas iniciar sesión con Google.</p>
+                        <button class="btn-verde" onclick="window.firebaseLogin()">Iniciar Sesión con Google</button>
+                        <div style="position: absolute; bottom: 20px; right: 20px;">
+                            <button class="btn-azul" onclick="vistaInicial()">Salir</button>
+                        </div>
+                    </div>
+                `);
+                return;
+            }
             // mostrar una nueva vista con dos elecciones más el contador de puntos
             const pts = puntos || 0;
-            document.body.innerHTML = `
+            setView(`
                 <div style="position: absolute; top: 20px; right: 20px; font-size: 18px;">
                     Tengo ${pts} puntos
                 </div>
                 <h1>Juego online</h1>
                 <p>Elige una de las siguientes opciones:</p>
                 <div class="botones">
-                    <button class="btn-azul" onclick="alert('Has seleccionado la opción A')">Opción A</button>
-                    <button class="btn-verde" onclick="alert('Has seleccionado la opción B')">Opción B</button>
+                    <button class="btn-azul" onclick="vistaJugarPuntos()">Quiero jugar mis puntos</button>
+                    <button class="btn-verde" onclick="opcionGanarPuntos()">Quiero ganar puntos</button>
                 </div>
-            `;
+                <div style="position: absolute; bottom: 20px; right: 20px;">
+                    <button class="btn-azul" onclick="vistaInicial()">Salir</button>
+                </div>
+            `);
+        }
+
+        let rouletteCanvas = null;
+        let rouletteCtx = null;
+        let rouletteCreditsEl = null;
+        let rouletteStatusEl = null;
+        let rouletteTotalBetEl = null;
+        let rouletteSpinBtn = null;
+        let rouletteWidth = 0;
+        let rouletteHeight = 0;
+        let rouletteCenterX = 0;
+        let rouletteCenterY = 0;
+        let rouletteRadius = 0;
+        let rouletteAngle = 0;
+        let rouletteAngularVelocity = 0;
+        let rouletteIsSpinning = false;
+        let rouletteTotalBet = 0;
+        let rouletteBets = {};
+        let rouletteSelectedChipValue = 10;
+        let rouletteNumbers = [0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26];
+        let rouletteRedNumbers = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
+        let rouletteColors = rouletteNumbers.map(n => n === 0 ? '#006600' : (rouletteRedNumbers.has(n) ? '#c00' : '#111'));
+
+        window.addEventListener('resize', () => {
+            if (rouletteCanvas) {
+                resizeRoulette();
+                drawWheel();
+            }
+        });
+
+        function initRoulette() {
+            rouletteCanvas = document.getElementById('canvas-wheel');
+            rouletteCtx = rouletteCanvas ? rouletteCanvas.getContext('2d') : null;
+            rouletteCreditsEl = document.getElementById('credits');
+            rouletteStatusEl = document.getElementById('status');
+            rouletteTotalBetEl = document.getElementById('total-bet');
+            rouletteSpinBtn = document.getElementById('spin');
+            rouletteBets = {};
+            rouletteTotalBet = 0;
+            rouletteSelectedChipValue = 10;
+            rouletteAngle = 0;
+            rouletteAngularVelocity = 0;
+            rouletteIsSpinning = false;
+            if (typeof puntos !== 'number' || isNaN(puntos)) puntos = 0;
+            if (puntos < 0) puntos = 0;
+            updateRoulettePoints();
+            createChipSelector();
+            createNumberGrid();
+            resizeRoulette();
+            drawWheel();
+        }
+
+        function updateRoulettePoints() {
+            if (rouletteCreditsEl) {
+                rouletteCreditsEl.textContent = `Puntos: ${puntos}`;
+            }
+            const topPuntos = document.getElementById('top-puntos');
+            if (topPuntos) {
+                topPuntos.textContent = `Tengo ${puntos} puntos`;
+            }
+        }
+
+        function resizeRoulette() {
+            if (!rouletteCanvas || !rouletteCtx) return;
+            const clientWidth = rouletteCanvas.clientWidth;
+            const clientHeight = rouletteCanvas.clientHeight;
+            rouletteCanvas.width = clientWidth * devicePixelRatio;
+            rouletteCanvas.height = clientHeight * devicePixelRatio;
+            rouletteCtx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+            rouletteWidth = clientWidth;
+            rouletteHeight = clientHeight;
+            rouletteCenterX = clientWidth / 2;
+            rouletteCenterY = clientHeight / 2;
+            rouletteRadius = Math.min(rouletteCenterX, rouletteCenterY) - 22;
+        }
+
+        function drawWheel() {
+            if (!rouletteCtx) return;
+            rouletteCtx.clearRect(0, 0, rouletteWidth, rouletteHeight);
+            const sectorAngle = (Math.PI * 2) / rouletteNumbers.length;
+            for (let i = 0; i < rouletteNumbers.length; i++) {
+                const start = i * sectorAngle + rouletteAngle;
+                const end = (i + 1) * sectorAngle + rouletteAngle;
+                rouletteCtx.beginPath();
+                rouletteCtx.moveTo(rouletteCenterX, rouletteCenterY);
+                rouletteCtx.arc(rouletteCenterX, rouletteCenterY, rouletteRadius, start, end);
+                rouletteCtx.closePath();
+                rouletteCtx.fillStyle = rouletteColors[i];
+                rouletteCtx.fill();
+                rouletteCtx.strokeStyle = '#ffffff';
+                rouletteCtx.lineWidth = 2.5;
+                rouletteCtx.stroke();
+                rouletteCtx.save();
+                rouletteCtx.translate(rouletteCenterX, rouletteCenterY);
+                rouletteCtx.rotate(start + sectorAngle / 2);
+                rouletteCtx.textAlign = 'right';
+                rouletteCtx.fillStyle = '#fff';
+                rouletteCtx.font = rouletteRadius > 200 ? 'bold 26px Arial' : 'bold 20px Arial';
+                rouletteCtx.fillText(rouletteNumbers[i], rouletteRadius - 28, 8);
+                rouletteCtx.restore();
+            }
+            if (rouletteAngle !== null) {
+                const winnerIndex = rouletteNumbers.indexOf(getWinner());
+                if (winnerIndex >= 0) {
+                    const sectorAngle = (Math.PI * 2) / rouletteNumbers.length;
+                    const midAngle = winnerIndex * sectorAngle + rouletteAngle + sectorAngle / 2;
+                    const ballRadius = rouletteRadius * 0.65;
+                    const ballX = rouletteCenterX + ballRadius * Math.cos(midAngle);
+                    const ballY = rouletteCenterY + ballRadius * Math.sin(midAngle);
+                    rouletteCtx.beginPath();
+                    rouletteCtx.arc(ballX, ballY, 10, 0, Math.PI * 2);
+                    rouletteCtx.fillStyle = '#fff';
+                    rouletteCtx.fill();
+                    rouletteCtx.strokeStyle = '#000';
+                    rouletteCtx.lineWidth = 2;
+                    rouletteCtx.stroke();
+                }
+            }
+        }
+
+        function getWinner() {
+            if (!rouletteCanvas) return 0;
+            let normalized = (rouletteAngle % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+            const sectorAngle = (Math.PI * 2) / rouletteNumbers.length;
+            const sectorIndex = Math.floor((Math.PI * 2 - normalized) / sectorAngle) % rouletteNumbers.length;
+            return rouletteNumbers[sectorIndex];
+        }
+
+        function createChipSelector() {
+            const container = document.getElementById('chip-selector');
+            if (!container) return;
+            container.innerHTML = '';
+            const values = [5, 10, 25, 50, 100];
+            const chipColors = ['#ffffff', '#c00', '#0a0', '#00f', '#a0a'];
+            values.forEach((val, i) => {
+                const btn = document.createElement('button');
+                btn.className = 'chip';
+                btn.style.backgroundColor = chipColors[i];
+                btn.style.color = (val === 5 || val === 100) ? '#000' : '#fff';
+                btn.textContent = val;
+                btn.onclick = () => {
+                    rouletteSelectedChipValue = val;
+                    document.querySelectorAll('.chip').forEach(b => b.classList.remove('selected'));
+                    btn.classList.add('selected');
+                };
+                container.appendChild(btn);
+            });
+            if (container.children[1]) {
+                container.children[1].click();
+            }
+        }
+
+        function createNumberGrid() {
+            const grid = document.getElementById('number-grid');
+            if (!grid) return;
+            grid.innerHTML = '';
+            const layout = [
+                3,6,9,12,15,18,21,24,27,30,33,36,
+                2,5,8,11,14,17,20,23,26,29,32,35,
+                1,4,7,10,13,16,19,22,25,28,31,34
+            ];
+            layout.forEach(num => {
+                const spot = document.createElement('div');
+                spot.className = `bet-spot ${rouletteRedNumbers.has(num) ? 'red' : 'black'}`;
+                spot.textContent = num;
+                spot.dataset.key = num.toString();
+                spot.onclick = () => placeChip(spot);
+                grid.appendChild(spot);
+            });
+            const zeroSpot = document.getElementById('zero-spot');
+            if (zeroSpot) {
+                zeroSpot.onclick = () => placeChip(zeroSpot);
+            }
+            document.querySelectorAll('.color-bet').forEach(el => {
+                el.onclick = () => placeChip(el);
+            });
+        }
+
+        function placeChip(spot) {
+            if (rouletteIsSpinning) return;
+            if (puntos < rouletteSelectedChipValue) {
+                if (rouletteStatusEl) rouletteStatusEl.textContent = '❌ Créditos insuficientes';
+                return;
+            }
+            const key = spot.dataset.key;
+            if ((key === 'red' || key === 'black') && rouletteSelectedChipValue < 100) {
+                if (rouletteStatusEl) rouletteStatusEl.textContent = 'Mínimo 100 créditos para apostar a color';
+                setTimeout(() => { if (rouletteStatusEl && !rouletteIsSpinning) rouletteStatusEl.textContent = '¡Elige ficha y apuesta!'; }, 2200);
+                return;
+            }
+            rouletteBets[key] = (rouletteBets[key] || 0) + rouletteSelectedChipValue;
+            rouletteTotalBet += rouletteSelectedChipValue;
+            puntos -= rouletteSelectedChipValue;
+            window.savePoints();
+            updateRoulettePoints();
+            if (rouletteTotalBetEl) rouletteTotalBetEl.textContent = rouletteTotalBet;
+            let chip = spot.querySelector('.placed-chip');
+            if (!chip) {
+                chip = document.createElement('div');
+                chip.className = 'placed-chip';
+                chip.style.backgroundColor = getChipColor(rouletteSelectedChipValue);
+                spot.appendChild(chip);
+            }
+            chip.textContent = rouletteBets[key];
+            if (rouletteStatusEl) rouletteStatusEl.textContent = `Apuesta ${rouletteSelectedChipValue} en ${key.toUpperCase()}`;
+            setTimeout(() => { if (rouletteStatusEl && !rouletteIsSpinning) rouletteStatusEl.textContent = '¡Listo para girar!'; }, 1400);
+        }
+
+        function getChipColor(val) {
+            if (val === 5) return '#ffffff';
+            if (val === 10) return '#ff4444';
+            if (val === 25) return '#44ff44';
+            if (val === 50) return '#4444ff';
+            return '#aa44aa';
+        }
+
+        function startSpin() {
+            if (rouletteIsSpinning || rouletteTotalBet === 0) {
+                if (rouletteStatusEl) rouletteStatusEl.textContent = rouletteTotalBet === 0 ? '¡Coloca al menos una apuesta!' : 'Ya está girando...';
+                return;
+            }
+            rouletteIsSpinning = true;
+            if (rouletteSpinBtn) rouletteSpinBtn.disabled = true;
+            if (rouletteStatusEl) rouletteStatusEl.textContent = '¡La ruleta está girando!';
+            rouletteAngularVelocity = 0.30 + Math.random() * 0.22;
+            const slowdownStart = Date.now() + 7000;
+            function spinLoop() {
+                if (!rouletteIsSpinning) return;
+                rouletteAngle += rouletteAngularVelocity;
+                if (Date.now() > slowdownStart) {
+                    rouletteAngularVelocity *= 0.965;
+                    if (rouletteAngularVelocity < 0.0009) {
+                        const sectorAngle = (Math.PI * 2) / rouletteNumbers.length;
+                        rouletteAngle = Math.round(rouletteAngle / sectorAngle) * sectorAngle;
+                        rouletteAngularVelocity = 0;
+                        rouletteIsSpinning = false;
+                        endSpin();
+                        return;
+                    }
+                }
+                drawWheel();
+                requestAnimationFrame(spinLoop);
+            }
+            drawWheel();
+            spinLoop();
+        }
+
+        function endSpin() {
+            const winner = getWinner();
+            if (rouletteStatusEl) rouletteStatusEl.textContent = `¡Salió el ${winner}!`;
+            const winnerSpot = document.querySelector(`[data-key="${winner}"]`);
+            if (winnerSpot) {
+                winnerSpot.style.boxShadow = '0 0 35px #ffff00, inset 0 0 20px #ffff00';
+                winnerSpot.style.transform = 'scale(1.14)';
+                setTimeout(() => {
+                    winnerSpot.style.boxShadow = '';
+                    winnerSpot.style.transform = '';
+                }, 5000);
+            }
+            let winTotal = 0;
+            for (let key in rouletteBets) {
+                const amount = rouletteBets[key];
+                if (!amount) continue;
+                if (key === '0' && winner === 0) winTotal += amount * 36;
+                else if (Number(key) === winner) winTotal += amount * 36;
+                else if (key === 'red' && rouletteRedNumbers.has(winner)) winTotal += amount * 2;
+                else if (key === 'black' && winner !== 0 && !rouletteRedNumbers.has(winner)) winTotal += amount * 2;
+            }
+            if (winTotal > 0) {
+                puntos += winTotal;
+                window.savePoints();
+                if (rouletteStatusEl) rouletteStatusEl.textContent += ` → ¡GANASTE ${winTotal} créditos! 🎉`;
+            } else {
+                if (rouletteStatusEl) rouletteStatusEl.textContent += ' → Sin suerte esta vez...';
+            }
+            updateRoulettePoints();
+            clearBets(false);
+            if (rouletteSpinBtn) rouletteSpinBtn.disabled = false;
+            drawWheel();
+        }
+
+        function clearBets(refund = true) {
+            // Devolver los puntos apostados solo si se presiona el botón LIMPIAR manualmente
+            if (refund) {
+                puntos += rouletteTotalBet;
+                window.savePoints();
+                updateRoulettePoints();
+            }
+            
+            rouletteBets = {};
+            rouletteTotalBet = 0;
+            if (rouletteTotalBetEl) rouletteTotalBetEl.textContent = '0';
+            document.querySelectorAll('.placed-chip').forEach(c => c.remove());
+        }
+       
+        function vistaJugarPuntos() {
+            const pts = puntos || 0;
+            setView(`
+                <div style="position: absolute; top: 20px; right: 20px; font-size: 18px;" id="top-puntos">
+                    Tengo ${pts} puntos
+                </div>
+                <div class="roulette-page">
+                    <h1>Ruletativa</h1>
+                    <div id="credits">Puntos: ${pts}</div>
+                    <div id="status">¡Elige fichas y coloca apuestas!</div>
+                    <div id="leaderboard-container" style="position:absolute; top:20px; left:20px; width:220px;"></div>
+                    <div class="main-container">
+                        <div id="wheel-side">
+                            <div id="wheel-container">
+                                <canvas id="canvas-wheel"></canvas>
+                            </div>
+                        </div>
+                        <div id="betting-side">
+                            <div id="betting-table">
+                                <div class="bet-area">
+                                    Total apostado: <span id="total-bet">0</span> créditos
+                                </div>
+                                <div class="chip-selector" id="chip-selector"></div>
+                                <div class="layout-container">
+                                    <div class="bet-spot zero" id="zero-spot" data-key="0">0</div>
+                                    <div id="number-grid"></div>
+                                </div>
+                                <div class="color-bets">
+                                    <div class="color-bet red" data-key="red">ROJO<br>(2:1)</div>
+                                    <div class="color-bet black" data-key="black">NEGRO<br>(2:1)</div>
+                                </div>
+                                <div id="controls">
+                                    <button onclick="clearBets()" style="padding:10px 24px; font-size:1.2em; margin:8px;">🗑 LIMPIAR</button>
+                                    <button id="spin" onclick="startSpin()">GIRAR LA RULETA</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div style="position: absolute; bottom: 20px; right: 20px;">
+                        <button class="btn-azul" onclick="opcionOnline()">Volver</button>
+                    </div>
+                </div>
+            `);
+            renderizarLeaderboard('leaderboard-container');
+            initRoulette();
+        }
+       
+        function opcionGanarPuntos() {
+            const pts = puntos || 0;
+            setView(`
+                <div style="position: absolute; top: 20px; right: 20px; font-size: 18px;">
+                    Tengo ${pts} puntos
+                </div>
+                <div id="leaderboard-container"></div>
+                <h1>Ganar puntos</h1>
+                <p>Elige una de las siguientes opciones:</p>
+                <div class="botones">
+                    <button class="btn-azul" onclick="vista3esoMenu()">3ºEso</button>
+                    <button class="btn-verde" onclick="vista4toEso()">4ºEso</button>
+                    <button class="btn-azul" onclick="vista1eroBach()">1ºBach</button>
+                    <button class="btn-verde" onclick="vista2ndoBach()">2ºBach</button>
+                </div>
+                <div style="position: absolute; bottom: 20px; right: 20px;">
+                    <button class="btn-azul" onclick="opcionOnline()">Salir</button>
+                </div>
+            `);
+            renderizarLeaderboard('leaderboard-container');
+        }
+       
+        function vista4toEso() {
+            const pts = puntos || 0;
+            setView(`
+                <div style="position: absolute; top: 20px; right: 20px; font-size: 18px;">
+                    Tengo ${pts} puntos
+                </div>
+                <div id="leaderboard-container" style="position:absolute; top:20px; left:20px; width:220px;"></div>
+                <h1>4º ESO - Elige un bloque</h1>
+                <p>Selecciona el tema que quieres practicar:</p>
+                <div class="botones">
+                    <button class="btn-azul" onclick="generarPregunta4toEso('numeros')">Números</button>
+                    <button class="btn-verde" onclick="generarPregunta4toEso('algebra')">Álgebra</button>
+                    <button class="btn-azul" onclick="generarPregunta4toEso('analisis')">Análisis (Funciones)</button>
+                    <button class="btn-verde" onclick="generarPregunta4toEso('trigonometria')">Trigonometría</button>
+                    <button class="btn-azul" onclick="generarPregunta4toEso('geometria')">Geometría</button>
+                    <button class="btn-verde" onclick="generarPregunta4toEso('estadistica')">Estadística y Probabilidad</button>
+                </div>
+                <div style="position: absolute; bottom: 20px; right: 20px;">
+                    <button class="btn-azul" onclick="opcionGanarPuntos()">Volver</button>
+                </div>
+            `);
+            renderizarLeaderboard('leaderboard-container');
+        }
+       
+        function vista1eroBach() {
+            const pts = puntos || 0;
+            setView(`
+                <div style="position: absolute; top: 20px; right: 20px; font-size: 18px;">
+                    Tengo ${pts} puntos
+                </div>
+                <div id="leaderboard-container" style="position:absolute; top:20px; left:20px; width:220px;"></div>
+                <h1>1ero Bachillerato</h1>
+                <p>Selecciona el bloque que quieres practicar:</p>
+                <div class="botones" style="flex-wrap: wrap; gap: 12px;">
+                    <button class="btn-azul" onclick="generarPregunta1eroBach('complejos')">Números complejos / logaritmos</button>
+                    <button class="btn-verde" onclick="generarPregunta1eroBach('sistemas')">Sistemas 3x3 / Gauss</button>
+                    <button class="btn-azul" onclick="generarPregunta1eroBach('inecuaciones')">Inecuaciones no lineales</button>
+                    <button class="btn-verde" onclick="generarPregunta1eroBach('limites')">Límites / continuidad / derivada</button>
+                    <button class="btn-azul" onclick="generarPregunta1eroBach('triangulos')">Triángulos y trigonometría</button>
+                    <button class="btn-verde" onclick="generarPregunta1eroBach('recta')">Recta, distancias y ángulos</button>
+                    <button class="btn-azul" onclick="generarPregunta1eroBach('probabilidad')">Distribuciones y probabilidad</button>
+                </div>
+                <div style="position: absolute; bottom: 20px; right: 20px;">
+                    <button class="btn-azul" onclick="opcionGanarPuntos()">Volver</button>
+                </div>
+            `);
+            renderizarLeaderboard('leaderboard-container');
+        }
+       
+        function vista2ndoBach() {
+            const pts = puntos || 0;
+            setView(`
+                <div style="position: absolute; top: 20px; right: 20px; font-size: 18px;">
+                    Tengo ${pts} puntos
+                </div>
+                <div id="leaderboard-container" style="position:absolute; top:20px; left:20px; width:220px;"></div>
+                <h1>2ndo Bachillerato</h1>
+                <p>Selecciona el bloque que quieres practicar:</p>
+                <div class="botones" style="flex-wrap: wrap; gap: 12px;">
+                    <button class="btn-azul" onclick="generarPregunta2ndoBach('matrices')">Matrices y determinantes</button>
+                    <button class="btn-verde" onclick="generarPregunta2ndoBach('sistemas')">Sistemas / Rouché-Frobenius</button>
+                    <button class="btn-azul" onclick="generarPregunta2ndoBach('derivadas')">Derivadas e integrales</button>
+                    <button class="btn-verde" onclick="generarPregunta2ndoBach('aplicacion')">Geometría y análisis aplicado</button>
+                    <button class="btn-azul" onclick="generarPregunta2ndoBach('espacio')">Geometría en el espacio</button>
+                    <button class="btn-verde" onclick="generarPregunta2ndoBach('inferencia')">Inferencia estadística</button>
+                </div>
+                <div style="position: absolute; bottom: 20px; right: 20px;">
+                    <button class="btn-azul" onclick="opcionGanarPuntos()">Volver</button>
+                </div>
+            `);
+            renderizarLeaderboard('leaderboard-container');
+        }
+
+
+
+
+        function vista3esoMenu() {
+            const pts = puntos || 0;
+            setView(`
+                <div style="position: absolute; top: 20px; right: 20px; font-size: 18px;">
+                    Tengo ${pts} puntos
+                </div>
+                <div id="leaderboard-container" style="position:absolute; top:20px; left:20px; width:220px;"></div>
+                <h1>3º ESO - Elige un bloque</h1>
+                <p>Selecciona el tema que quieres practicar:</p>
+                <div class="botones">
+                    <button class="btn-azul" onclick="generarPregunta3Eso('numeros')">Números</button>
+                    <button class="btn-verde" onclick="generarPregunta3Eso('algebra')">Álgebra</button>
+                    <button class="btn-azul" onclick="generarPregunta3Eso('analisis')">Análisis (Funciones)</button>
+                    <button class="btn-verde" onclick="generarPregunta3Eso('trigonometria')">Trigonometría</button>
+                    <button class="btn-azul" onclick="generarPregunta3Eso('geometria')">Geometría</button>
+                    <button class="btn-verde" onclick="generarPregunta3Eso('estadistica')">Estadística y Probabilidad</button>
+                </div>
+                <div style="position: absolute; bottom: 20px; right: 20px;">
+                    <button class="btn-azul" onclick="opcionGanarPuntos()">Volver</button>
+                </div>
+            `);
+            renderizarLeaderboard('leaderboard-container');
+        }
+       
+        function generarPregunta3Eso(temaSeleccionado = null) {
+            nivelActual = '3eso';
+            if (temaSeleccionado) {
+                temaSeleccionadoActual = temaSeleccionado;
+                // elegir subtema
+                if (temaSeleccionado === 'numeros') {
+                    subtemaActual = ['areaVolumen', 'pitagoras'][Math.floor(Math.random() * 2)];
+                } else if (temaSeleccionado === 'algebra') {
+                    subtemaActual = ['ecuacion1', 'ecuacion2', 'sistema'][Math.floor(Math.random() * 3)];
+                } else if (temaSeleccionado === 'analisis') {
+                    subtemaActual = ['funcion', 'recta'][Math.floor(Math.random() * 2)];
+                } else if (temaSeleccionado === 'trigonometria') {
+                    subtemaActual = 'pitagoras';
+                } else if (temaSeleccionado === 'geometria') {
+                    subtemaActual = 'areaVolumen';
+                } else if (temaSeleccionado === 'estadistica') {
+                    subtemaActual = 'estadistica';
+                }
+            } else {
+                temaSeleccionado = temaSeleccionadoActual;
+            }
+            let tema = subtemaActual;
+
+
+
+
+            let preguntaHTML = '';
+            let correcta = null;
+            let opciones = [];
+            let tituloTema = '';
+
+
+
+
+
+
+
+
+            function shuffle(arr) {
+                return arr.sort(() => Math.random() - 0.5);
+            }
+
+
+
+
+
+
+
+
+            switch (tema) {
+                case 'ecuacion1': {
+                    let a = randomInt(1, 8);
+                    let x = randomInt(-4, 10);
+                    let b = randomInt(-8, 8);
+                    let c = a * x + b;
+                    preguntaHTML = `<p>Resuelve: ${a}x ${formatSigned(b)} = ${c}</p>`;
+                    correcta = String(x);
+                    tituloTema = 'Ecuaciones de 1º grado';
+                } break;
+                case 'ecuacion2': {
+                    let r1 = randomInt(-4, 4);
+                    let r2 = randomInt(-4, 4);
+                    while (r2 === r1) r2 = randomInt(-4, 4);
+                    let a = randomInt(1, 3);
+                    let b = -a * (r1 + r2);
+                    let c = a * r1 * r2;
+                    preguntaHTML = `<p>Encuentra una solución de: ${a}x² ${formatSigned(b)}x ${formatSigned(c)} = 0</p>`;
+                    correcta = String(r1);
+                    tituloTema = 'Ecuaciones de 2º grado';
+                } break;
+                case 'sistema': {
+                    if (Math.random() < 0.5) {
+                        let x = randomInt(-4, 8);
+                        let y = randomInt(-4, 8);
+                        let m = x + y;
+                        let n = x - y;
+                        preguntaHTML = `<p>En el sistema:<br>x + y = ${m}<br>x - y = ${n}<br>¿Cuál es x?</p>`;
+                        correcta = String(x);
+                    } else {
+                        let x = randomInt(-3, 8);
+                        let y = randomInt(-3, 8);
+                        let a = randomInt(1, 3);
+                        let b = randomInt(1, 3);
+                        let c = randomInt(-4, 4);
+                        let d = randomInt(1, 3);
+                        let e = a * x + b * y;
+                        let f = c * x + d * y;
+                        preguntaHTML = `<p>En el sistema:<br>${a}x + ${b}y = ${e}<br>${c}x + ${d}y = ${f}<br>¿Cuál es y?</p>`;
+                        correcta = String(y);
+                    }
+                    tituloTema = 'Sistemas lineales';
+                } break;
+                case 'funcion': {
+                    let m = randomInt(1, 6);
+                    let b = randomInt(-8, 8);
+                    if (Math.random() < 0.5) {
+                        let valor = randomInt(-4, 10);
+                        preguntaHTML = `<p>Si f(x) = ${m}x ${formatSigned(b)}, ¿cuánto vale f(${valor})?</p>`;
+                        correcta = String(m * valor + b);
+                    } else {
+                        let x = randomInt(-4, 8);
+                        let resultado = m * x + b;
+                        preguntaHTML = `<p>Si f(x) = ${m}x ${formatSigned(b)} y f(x) = ${resultado}, ¿cuál es x?</p>`;
+                        correcta = String(x);
+                    }
+                    tituloTema = 'Funciones lineales';
+                } break;
+                case 'recta': {
+                    if (Math.random() < 0.5) {
+                        let x1 = randomInt(-3, 4);
+                        let y1 = randomInt(-3, 4);
+                        let x2 = x1 + randomInt(1, 6);
+                        let y2 = randomInt(-3, 5);
+                        let m = (y2 - y1) / (x2 - x1);
+                        preguntaHTML = `<p>¿Cuál es la pendiente de la recta que pasa por (${x1},${y1}) y (${x2},${y2})?</p>`;
+                        correcta = formatNumber(m, 2);
+                        tituloTema = 'Pendientes';
+                    } else {
+                        let m = randomInt(-3, 4);
+                        let b = randomInt(-4, 5);
+                        preguntaHTML = `<p>Si una recta tiene pendiente ${m} y ordenada en el origen ${b}, ¿cuál es su ecuación?</p>`;
+                        correcta = `y = ${m}x ${formatSigned(b)}`;
+                        tituloTema = 'Rectas';
+                    }
+                } break;
+                case 'pitagoras': {
+                    if (Math.random() < 0.5) {
+                        let a = randomInt(3, 8);
+                        let b = randomInt(3, 8);
+                        let c = Math.sqrt(a * a + b * b);
+                        preguntaHTML = `<p>En un triángulo rectángulo los catetos miden ${a} y ${b}. ¿Cuál es la hipotenusa (aprox)?</p>`;
+                        correcta = formatNumber(c, 2);
+                    } else {
+                        let a = randomInt(3, 8);
+                        let c = randomInt(a + 2, 12);
+                        let b = Math.sqrt(c * c - a * a);
+                        preguntaHTML = `<p>En un triángulo rectángulo la hipotenusa es ${c} y un cateto mide ${a}. ¿Cuál es el otro cateto (aprox)?</p>`;
+                        correcta = formatNumber(b, 2);
+                    }
+                    tituloTema = 'Teorema de Pitágoras';
+                } break;
+                case 'areaVolumen': {
+                    if (Math.random() < 0.5) {
+                        let base = randomInt(2, 12);
+                        let altura = randomInt(2, 10);
+                        preguntaHTML = `<p>¿Cuál es el área de un rectángulo de base ${base} y altura ${altura}?</p>`;
+                        correcta = String(base * altura);
+                        tituloTema = 'Área de rectángulo';
+                    } else if (Math.random() < 0.8) {
+                        let base = randomInt(2, 10);
+                        let altura = randomInt(2, 10);
+                        preguntaHTML = `<p>¿Cuál es el área de un triángulo de base ${base} y altura ${altura}?</p>`;
+                        correcta = String((base * altura) / 2);
+                        tituloTema = 'Área de triángulo';
+                    } else {
+                        let lado = randomInt(2, 6);
+                        preguntaHTML = `<p>¿Cuál es el volumen de un cubo de lado ${lado}?</p>`;
+                        correcta = String(lado * lado * lado);
+                        tituloTema = 'Volumen de cubo';
+                    }
+                } break;
+                case 'estadistica': {
+                    let nums = [];
+                    for (let i = 0; i < 6; i++) nums.push(randomInt(1, 15));
+                    let media = nums.reduce((a, b) => a + b, 0) / nums.length;
+                    let sorted = [...nums].sort((a, b) => a - b);
+                    let mediana = sorted[Math.floor(sorted.length / 2)];
+                    let frec = {};
+                    nums.forEach(n => frec[n] = (frec[n] || 0) + 1);
+                    let maxFrec = Math.max(...Object.values(frec));
+                    let modos = Object.keys(frec).filter(k => frec[k] === maxFrec);
+                    let moda = modos.length === 1 ? modos[0] : 'ninguna';
+                    let tipo = Math.random();
+                    if (tipo < 0.35) {
+                        preguntaHTML = `<p>Calcula la media de: ${nums.join(', ')}</p>`;
+                        correcta = formatNumber(media, 1);
+                        tituloTema = 'Media';
+                    } else if (tipo < 0.7) {
+                        preguntaHTML = `<p>Calcula la mediana de: ${nums.join(', ')}</p>`;
+                        correcta = String(mediana);
+                        tituloTema = 'Mediana';
+                    } else if (tipo < 0.9) {
+                        preguntaHTML = `<p>¿Cuál es la moda de: ${nums.join(', ')}?</p>`;
+                        correcta = moda;
+                        tituloTema = 'Moda';
+                    } else {
+                        preguntaHTML = `<p>¿Cuál es el rango de: ${nums.join(', ')}?</p>`;
+                        correcta = String(sorted[sorted.length - 1] - sorted[0]);
+                        tituloTema = 'Rango';
+                    }
+                } break;
+            }
+
+
+
+
+
+
+
+
+            opciones = shuffle(opciones);
+
+
+
+
+
+
+
+
+            setView(`
+                <div style="position: absolute; top: 20px; right: 20px; font-size: 18px;">
+                    Tengo ${puntos} puntos
+                </div>
+                <h1>3º ESO - ${tituloTema}</h1>
+                ${preguntaHTML}
+                <div id="feedback" style="margin-top: 20px;"></div>
+                <div class="botones">
+                    ${opciones.map((opt, i) => `<button class="${i % 2 === 0 ? 'btn-azul' : 'btn-verde'}" onclick="responder('${opt}', '${correcta}')">${opt}</button>`).join('')}
+                </div>
+                <div style="position: absolute; bottom: 20px; right: 20px;">
+                    <button class="btn-azul" onclick="opcionGanarPuntos()">Salir</button>
+                </div>
+            `);
+        }
+       
+        
+
+        
+
+        
+
+        
+
+        function generarPregunta1eroBach(temaSeleccionado = null) {
+            nivelActual = '1bach';
+            if (temaSeleccionado) {
+                temaSeleccionadoActual = temaSeleccionado;
+                subtemaActual = temaSeleccionado; // para consistencia
+            } else {
+                temaSeleccionado = temaSeleccionadoActual;
+            }
+            let tema = subtemaActual;
+            let preguntaHTML = '';
+            let correcta = null;
+            let opciones = [];
+            let tituloTema = '';
+            function shuffle(arr) {
+                return arr.sort(() => Math.random() - 0.5);
+            }
+            switch (tema) {
+                case 'complejos': {
+                    if (Math.random() < 0.5) {
+                        const a = randomInt(1, 6);
+                        const b = randomInt(1, 6);
+                        preguntaHTML = `<p>Si z = ${a} + ${b}i, ¿cuál es |z|? (aprox. 2 decimales)</p>`;
+                        correcta = formatNumber(Math.sqrt(a * a + b * b), 2);
+                        tituloTema = 'Números complejos';
+                    } else {
+                        const base = randomInt(2, 4);
+                        const exponente = randomInt(1, 4);
+                        const valor = Math.pow(base, exponente);
+                        preguntaHTML = `<p>¿Cuál es log base ${base} de ${valor}?</p>`;
+                        correcta = String(exponente);
+                        tituloTema = 'Logaritmos';
+                    }
+                    opciones = [correcta];
+                    while (opciones.length < 4) {
+                        const opt = typeof correcta === 'string' && correcta.includes('.')
+                            ? formatNumber(parseFloat(correcta) + randomInt(-2, 2), 2)
+                            : String(Number(correcta) + randomInt(-2, 2));
+                        if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                    }
+                } break;
+                case 'sistemas': {
+                    const x = randomInt(1, 5);
+                    const y = randomInt(1, 5);
+                    const z = randomInt(1, 5);
+                    const a = x + y + z;
+                    const b = x - y + z;
+                    const c = x + 2 * y - z;
+                    preguntaHTML = `<p>En el sistema:<br>x + y + z = ${a}<br>x - y + z = ${b}<br>x + 2y - z = ${c}<br>¿Cuál es x?</p>`;
+                    correcta = String(x);
+                    tituloTema = 'Sistemas 3x3';
+                    opciones = [correcta];
+                    while (opciones.length < 4) {
+                        const opt = String(x + randomInt(-3, 3));
+                        if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                    }
+                } break;
+                case 'inecuaciones': {
+                    const a = randomInt(1, 3);
+                    const b = randomInt(2, 6);
+                    const c = randomInt(3, 7);
+                    const disc = b * b + 4 * a * c;
+                    const raiz1 = ((b - Math.sqrt(disc)) / (2 * a)).toFixed(2);
+                    const raiz2 = ((b + Math.sqrt(disc)) / (2 * a)).toFixed(2);
+                    preguntaHTML = `<p>Resuelve la inecuación: ${a}x² - ${b}x - ${c} < 0</p>`;
+                    correcta = `(${raiz1}, ${raiz2})`;
+                    tituloTema = 'Inecuaciones no lineales';
+                    opciones = [correcta, `[${raiz1}, ${raiz2})`, `(${raiz1}, ${raiz2}]`, `(-∞, ${raiz1}) ∪ (${raiz2}, ∞)`];
+                } break;
+                case 'limites': {
+                    if (Math.random() < 0.5) {
+                        const x = randomInt(1, 4);
+                        const resultado = 3 * x * x + 2 * x - 1;
+                        preguntaHTML = `<p>Si f(x) = 3x² + 2x - 1, ¿cuál es el límite de f(x) cuando x → ${x}?</p>`;
+                        correcta = String(resultado);
+                        tituloTema = 'Límites y continuidad';
+                        opciones = [correcta];
+                        while (opciones.length < 4) {
+                            const opt = String(resultado + randomInt(-3, 4));
+                            if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                        }
+                    } else {
+                        const m = randomInt(1, 5);
+                        preguntaHTML = `<p>Si f(x) = ${m}x², ¿cuál es f'(1)?</p>`;
+                        correcta = String(2 * m);
+                        tituloTema = 'Derivada introductoria';
+                        opciones = [correcta];
+                        while (opciones.length < 4) {
+                            const opt = String(2 * m + randomInt(-2, 3));
+                            if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                        }
+                    }
+                } break;
+                case 'triangulos': {
+                    const a = randomInt(5, 8);
+                    const b = randomInt(5, 8);
+                    const C = randomInt(50, 80);
+                    const c = Math.sqrt(a * a + b * b - 2 * a * b * Math.cos(C * Math.PI / 180)).toFixed(2);
+                    preguntaHTML = `<p>En un triángulo cualquiera, a = ${a}, b = ${b} y C = ${C}°. Calcula c usando la ley de cosenos.</p>`;
+                    correcta = c;
+                    tituloTema = 'Resolución de triángulos';
+                    opciones = [correcta];
+                    while (opciones.length < 4) {
+                        const opt = (parseFloat(correcta) + (Math.random() * 4 - 2)).toFixed(2);
+                        if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                    }
+                } break;
+                case 'recta': {
+                    const x1 = randomInt(0, 3);
+                    const y1 = randomInt(0, 3);
+                    const x2 = x1 + randomInt(2, 5);
+                    const y2 = y1 + randomInt(2, 5);
+                    const pendiente = ((y2 - y1) / (x2 - x1)).toFixed(2);
+                    preguntaHTML = `<p>Encuentra la pendiente de la recta que pasa por A(${x1},${y1}) y B(${x2},${y2}).</p>`;
+                    correcta = pendiente;
+                    tituloTema = 'Rectas y ángulos';
+                    opciones = [correcta];
+                    while (opciones.length < 4) {
+                        const opt = (parseFloat(correcta) + (Math.random() * 2 - 1)).toFixed(2);
+                        if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                    }
+                } break;
+                case 'probabilidad': {
+                    const n = 10;
+                    const p = 0.5;
+                    preguntaHTML = `<p>En una binomial con n = ${n} y p = ${p}, ¿cuál es la media?</p>`;
+                    correcta = String(n * p);
+                    tituloTema = 'Distribuciones y probabilidad';
+                    opciones = [correcta, String(n * p + 1), String(n * p - 1), String(n * p + 2)];
+                } break;
+            }
+            opciones = shuffle(opciones);
+            setView(`
+                <div style="position: absolute; top: 20px; right: 20px; font-size: 18px;">
+                    Tengo ${puntos} puntos
+                </div>
+                <h1>1ero Bach - ${tituloTema}</h1>
+                ${preguntaHTML}
+                <div id="feedback" style="margin-top: 20px;"></div>
+                <div class="botones">
+                    ${opciones.map((opt, i) => `<button class="${i % 2 === 0 ? 'btn-azul' : 'btn-verde'}" onclick="responder('${opt}', '${correcta}')">${opt}</button>`).join('')}
+                </div>
+                <div style="position: absolute; bottom: 20px; right: 20px;">
+                    <button class="btn-azul" onclick="opcionGanarPuntos()">Salir</button>
+                </div>
+            `);
+        }
+
+        function generarPregunta2ndoBach(temaSeleccionado = null) {
+            nivelActual = '2bach';
+            if (temaSeleccionado) {
+                temaSeleccionadoActual = temaSeleccionado;
+                subtemaActual = temaSeleccionado;
+            } else {
+                temaSeleccionado = temaSeleccionadoActual;
+            }
+            let tema = subtemaActual;
+            let preguntaHTML = '';
+            let correcta = null;
+            let opciones = [];
+            let tituloTema = '';
+            function shuffle(arr) {
+                return arr.sort(() => Math.random() - 0.5);
+            }
+            switch (tema) {
+                case 'matrices': {
+                    const a = randomInt(1, 5);
+                    const b = randomInt(1, 5);
+                    const c = randomInt(1, 5);
+                    const d = randomInt(1, 5);
+                    preguntaHTML = `<p>Calcula el determinante de la matriz [[${a}, ${b}], [${c}, ${d}]].</p>`;
+                    correcta = String(a * d - b * c);
+                    tituloTema = 'Matrices y determinantes';
+                    opciones = [correcta];
+                    while (opciones.length < 4) {
+                        const opt = String(Number(correcta) + randomInt(-3, 4));
+                        if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                    }
+                } break;
+                case 'sistemas': {
+                    if (Math.random() < 0.5) {
+                        preguntaHTML = `<p>Si un sistema lineal tiene rango de coeficientes distinto al rango ampliado, ¿tiene solución?</p>`;
+                        correcta = 'No';
+                        opciones = ['Sí', 'No'];
+                    } else {
+                        preguntaHTML = `<p>Si el rango de la matriz de coeficientes y el rango ampliado son iguales y menores que el número de incógnitas, ¿cuántas soluciones tiene?</p>`;
+                        correcta = 'Infinitas';
+                        opciones = ['Ninguna', 'Una', 'Infinitas'];
+                    }
+                    tituloTema = 'Sistemas y Rouché-Frobenius';
+                } break;
+                case 'derivadas': {
+                    if (Math.random() < 0.5) {
+                        const m = randomInt(1, 5);
+                        const n = randomInt(1, 5);
+                        preguntaHTML = `<p>Si f(x) = ${m}x³ + ${n}x², ¿cuál es f'(x)?</p>`;
+                        correcta = `${3 * m}x² + ${2 * n}x`;
+                        opciones = [correcta, `${3 * m}x² - ${2 * n}x`, `${m}x² + ${n}x`, `${6 * m}x + ${2 * n}`];
+                    } else {
+                        const a = randomInt(1, 4);
+                        preguntaHTML = `<p>¿Cuál es el área bajo la curva f(x) = ${a}x desde x = 0 hasta x = 2?</p>`;
+                        correcta = String(a * 2);
+                        opciones = [correcta, String(a * 2 + 2), String(a * 2 - 1), String(a * 2 + 3)];
+                    }
+                    tituloTema = 'Derivadas e integrales';
+                } break;
+                case 'aplicacion': {
+                    const a = randomInt(1, 5);
+                    preguntaHTML = `<p>Si f(x) = -${a}x² + ${2 * a}x, ¿en qué valor de x se alcanza el máximo?</p>`;
+                    correcta = '1';
+                    tituloTema = 'Geometría y análisis aplicado';
+                    opciones = ['1', '0', '2', '3'];
+                } break;
+                case 'espacio': {
+                    const distancia = (Math.abs(2 * 1 + 3 * 2 + 6 * 3 - 4) / Math.sqrt(2 * 2 + 3 * 3 + 6 * 6)).toFixed(2);
+                    preguntaHTML = `<p>¿Cuál es la distancia del punto (1,2,3) al plano 2x + 3y + 6z - 4 = 0?</p>`;
+                    correcta = distancia;
+                    tituloTema = 'Geometría en el espacio';
+                    opciones = [correcta];
+                    while (opciones.length < 4) {
+                        const opt = (parseFloat(correcta) + (Math.random() * 2 - 1)).toFixed(2);
+                        if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                    }
+                } break;
+                case 'inferencia': {
+                    preguntaHTML = `<p>Si p-valor = 0.03 y α = 0.05, ¿debemos rechazar H0?</p>`;
+                    correcta = 'Sí';
+                    tituloTema = 'Inferencia estadística';
+                    opciones = ['Sí', 'No'];
+                } break;
+            }
+            opciones = shuffle(opciones);
+            setView(`
+                <div style="position: absolute; top: 20px; right: 20px; font-size: 18px;">
+                    Tengo ${puntos} puntos
+                </div>
+                <h1>2ndo Bach - ${tituloTema}</h1>
+                ${preguntaHTML}
+                <div id="feedback" style="margin-top: 20px;"></div>
+                <div class="botones">
+                    ${opciones.map((opt, i) => `<button class="${i % 2 === 0 ? 'btn-azul' : 'btn-verde'}" onclick="responder('${opt}', '${correcta}')">${opt}</button>`).join('')}
+                </div>
+                <div style="position: absolute; bottom: 20px; right: 20px;">
+                    <button class="btn-azul" onclick="opcionGanarPuntos()">Salir</button>
+                </div>
+            `);
+        }
+
+        function generarPregunta4toEso(temaSeleccionado = null) {
+            nivelActual = '4eso';
+            if (temaSeleccionado) {
+                temaSeleccionadoActual = temaSeleccionado;
+                // elegir subtema
+                if (temaSeleccionado === 'numeros') {
+                    subtemaActual = 'numReales';
+                } else if (temaSeleccionado === 'algebra') {
+                    subtemaActual = ['ruffini', 'bicuadradas', 'inecuaciones'][Math.floor(Math.random() * 3)];
+                } else if (temaSeleccionado === 'analisis') {
+                    subtemaActual = ['expLog', 'funcRacional'][Math.floor(Math.random() * 2)];
+                } else if (temaSeleccionado === 'trigonometria') {
+                    subtemaActual = 'trigonometria';
+                } else if (temaSeleccionado === 'geometria') {
+                    subtemaActual = 'geometria';
+                } else if (temaSeleccionado === 'estadistica') {
+                    subtemaActual = 'combinatoria'; // o estadistica, pero en switch hay combinatoria y estadistica
+                }
+            } else {
+                temaSeleccionado = temaSeleccionadoActual;
+            }
+            let tema = subtemaActual;
+
+
+
+
+            let preguntaHTML = '';
+            let correcta = null;
+            let opciones = [];
+            let tituloTema = '';
+
+
+
+
+            function shuffle(arr) {
+                return arr.sort(() => Math.random() - 0.5);
+            }
+
+
+
+
+            switch (tema) {
+                case 'numReales': {
+                    let a = randomInt(-5, 5);
+                    let b = randomInt(3, 8);
+                    preguntaHTML = `<p>¿Cuál es el intervalo que representa x > ${a} y x ≤ ${a + b}?</p>`;
+                    correcta = `(${a}, ${a + b}]`;
+                    opciones = [correcta, `[${a}, ${a + b}]`, `(${a}, ${a + b})`, `[${a}, ${a + b})`];
+                    tituloTema = 'Números reales e intervalos';
+                } break;
+                case 'ruffini': {
+                    let a = randomInt(1, 4);
+                    let b = randomInt(-5, 5);
+                    let c = randomInt(-5, 5);
+                    preguntaHTML = `<p>Usa Ruffini para evaluar ${a}x² ${formatSigned(b)}x ${formatSigned(c)} en x = 2.</p>`;
+                    correcta = String(a * 4 + b * 2 + c);
+                    opciones = [correcta];
+                    while (opciones.length < 4) {
+                        let opt = String(Number(correcta) + randomInt(-5, 5));
+                        if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                    }
+                    tituloTema = 'Regla de Ruffini';
+                } break;
+                case 'bicuadradas': {
+                    let u = randomInt(1, 4);
+                    let v = randomInt(1, 4);
+                    preguntaHTML = `<p>Resuelve x⁴ - ${u*u + v*v}x² + ${u*u * v*v} = 0. ¿Cuáles son las soluciones reales?</p>`;
+                    correcta = `x = ±${u}, ±${v}`;
+                    opciones = [correcta, `x = ±${u}±${v}`, `x = ±√${u*u + v*v}`, `x = ±${u * v}`];
+                    tituloTema = 'Ecuaciones bicuadradas';
+                } break;
+                case 'inecuaciones': {
+                    let a = randomInt(1, 4);
+                    let b = randomInt(-5, 5);
+                    let c = randomInt(-4, 6);
+                    let disc = b * b - 4 * a * c;
+                    preguntaHTML = `<p>Resuelve la inecuación: ${a}x² ${formatSigned(b)}x ${formatSigned(c)} < 0</p>`;
+                    if (disc < 0) {
+                        correcta = 'Ninguno';
+                        opciones = ['Ninguno', 'Todos los reales', `x > ${(-b/(2*a)).toFixed(2)}`, `x < ${(-b/(2*a)).toFixed(2)}`];
+                    } else {
+                        let r1 = ((-b - Math.sqrt(disc)) / (2 * a)).toFixed(2);
+                        let r2 = ((-b + Math.sqrt(disc)) / (2 * a)).toFixed(2);
+                        correcta = `(${r1}, ${r2})`;
+                        opciones = [correcta, `(-∞, ${r1}] ∪ [${r2}, ∞)`, `(${r1}, ${r2}]`, `[${r1}, ${r2})`];
+                    }
+                    tituloTema = 'Inecuaciones cuadráticas';
+                } break;
+                case 'expLog': {
+                    let base = randomInt(2, 6);
+                    let exp = randomInt(1, 4);
+                    preguntaHTML = `<p>Resuelve: ${base}<sup>x</sup> = ${Math.pow(base, exp)}</p>`;
+                    correcta = String(exp);
+                    opciones = [correcta];
+                    while (opciones.length < 4) {
+                        let opt = String(exp + randomInt(-2, 2));
+                        if (opt !== correcta && Number(opt) > 0 && !opciones.includes(opt)) opciones.push(opt);
+                    }
+                    tituloTema = 'Funciones exponenciales';
+                } break;
+                case 'funcRacional': {
+                    let p = randomInt(1, 6);
+                    let q = randomInt(-3, 3);
+                    preguntaHTML = `<p>¿Cuál es la asíntota vertical de f(x) = ${p}/(x ${formatSigned(-q)})?</p>`;
+                    correcta = String(-q);
+                    opciones = [correcta];
+                    while (opciones.length < 4) {
+                        let opt = String(Number(correcta) + randomInt(-3, 3));
+                        if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                    }
+                    tituloTema = 'Funciones racionales';
+                } break;
+                case 'trigonometria': {
+                    const tipos = ['sen', 'cos', 'tan'];
+                    const tipo = tipos[randomInt(0, tipos.length - 1)];
+                    let catopuesto = randomInt(3, 10);
+                    let catadyacente = randomInt(3, 10);
+                    let hipotenusa = Math.sqrt(catopuesto * catopuesto + catadyacente * catadyacente);
+                    let pregunta = '';
+                    let resp = '';
+                    if (tipo === 'sen') {
+                        pregunta = `En un triángulo rectángulo, el cateto opuesto es ${catopuesto} y la hipotenusa es ${hipotenusa.toFixed(2)}. ¿Cuál es el seno?`;
+                        resp = (catopuesto / hipotenusa).toFixed(2);
+                    } else if (tipo === 'cos') {
+                        pregunta = `En un triángulo rectángulo, el cateto adyacente es ${catadyacente} y la hipotenusa es ${hipotenusa.toFixed(2)}. ¿Cuál es el coseno?`;
+                        resp = (catadyacente / hipotenusa).toFixed(2);
+                    } else {
+                        pregunta = `En un triángulo rectángulo, el cateto opuesto es ${catopuesto} y el adyacente es ${catadyacente}. ¿Cuál es la tangente?`;
+                        resp = (catopuesto / catadyacente).toFixed(2);
+                    }
+                    preguntaHTML = `<p>${pregunta}</p>`;
+                    correcta = resp;
+                    opciones = [correcta];
+                    while (opciones.length < 4) {
+                        let opt = (parseFloat(correcta) + (Math.random() * 0.4 - 0.2)).toFixed(2);
+                        if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                    }
+                    tituloTema = 'Trigonometría básica';
+                } break;
+                case 'geometria': {
+                    let x1 = randomInt(-5, 5);
+                    let y1 = randomInt(-5, 5);
+                    let x2 = x1 + randomInt(3, 10);
+                    let y2 = y1 + randomInt(3, 10);
+                    let distancia = Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2).toFixed(2);
+                    preguntaHTML = `<p>¿Cuál es la distancia entre A(${x1}, ${y1}) y B(${x2}, ${y2})?</p>`;
+                    correcta = distancia;
+                    opciones = [correcta];
+                    while (opciones.length < 4) {
+                        let opt = (parseFloat(correcta) + (Math.random() * 2 - 1)).toFixed(2);
+                        if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                    }
+                    tituloTema = 'Geometría analítica plana';
+                } break;
+                case 'combinatoria': {
+                    let n = randomInt(5, 8);
+                    let k = randomInt(1, n - 1);
+                    const factorial = (num) => num <= 1 ? 1 : num * factorial(num - 1);
+                    const combinaciones = factorial(n) / (factorial(k) * factorial(n - k));
+                    preguntaHTML = `<p>¿De cuántas formas se pueden elegir ${k} elementos de ${n}?</p>`;
+                    correcta = String(Math.round(combinaciones));
+                    opciones = [correcta];
+                    while (opciones.length < 4) {
+                        let opt = String(Math.max(1, Math.round(combinaciones) + randomInt(-5, 5)));
+                        if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                    }
+                    tituloTema = 'Combinatoria';
+                } break;
+            }
+
+
+
+
+            opciones = shuffle(opciones);
+
+
+
+
+            setView(`
+                <div style="position: absolute; top: 20px; right: 20px; font-size: 18px;">
+                    Tengo ${puntos} puntos
+                </div>
+                <h1>4º ESO - ${tituloTema}</h1>
+                ${preguntaHTML}
+                <div id="feedback" style="margin-top: 20px;"></div>
+                <div class="botones">
+                    ${opciones.map((opt, i) => `<button class="${i % 2 === 0 ? 'btn-azul' : 'btn-verde'}" onclick="responder('${opt}', '${correcta}')">${opt}</button>`).join('')}
+                </div>
+                <div style="position: absolute; bottom: 20px; right: 20px;">
+                    <button class="btn-azul" onclick="opcionGanarPuntos()">Salir</button>
+                </div>
+            `);
+        }
+       
+        function responder(respuesta, correcta) {
+            const feedback = document.getElementById('feedback');
+            let puntosNivel = 0;
+            if (nivelActual === '3eso') puntosNivel = 10;
+            else if (nivelActual === '4eso') puntosNivel = 25;
+            else if (nivelActual === '1bach') puntosNivel = 50;
+            else if (nivelActual === '2bach') puntosNivel = 100;
+            const topPuntos = document.getElementById('top-puntos');
+            // comparar como strings para soportar números y texto
+            if (String(respuesta) === String(correcta)) {
+                puntos += puntosNivel;
+                window.savePoints();
+                if (topPuntos) topPuntos.textContent = `Tengo ${puntos} puntos`;
+                feedback.innerHTML = `<p style="color: green; font-size: 18px;">¡Correcto! Ganas ${puntosNivel} puntos.</p>`;
+                setTimeout(() => {
+                    if (nivelActual === '4eso') generarPregunta4toEso(temaSeleccionadoActual);
+                    else if (nivelActual === '3eso') generarPregunta3Eso(temaSeleccionadoActual);
+                    else if (nivelActual === '1bach') generarPregunta1eroBach(temaSeleccionadoActual);
+                    else if (nivelActual === '2bach') generarPregunta2ndoBach(temaSeleccionadoActual);
+                }, 2000);
+            } else {
+                const antes = puntos;
+                puntos -= puntosNivel;
+                if (puntos < 0) puntos = 0;
+                window.savePoints();
+                const perdidos = antes - puntos;
+                if (topPuntos) topPuntos.textContent = `Tengo ${puntos} puntos`;
+                feedback.innerHTML = `<p style="color: red; font-size: 18px;">Incorrecto. Pierdes ${perdidos} puntos. La respuesta correcta es ${correcta}</p>`;
+                setTimeout(() => {
+                    if (nivelActual === '4eso') generarPregunta4toEso(temaSeleccionadoActual);
+                    else if (nivelActual === '3eso') generarPregunta3Eso(temaSeleccionadoActual);
+                    else if (nivelActual === '1bach') generarPregunta1eroBach(temaSeleccionadoActual);
+                    else if (nivelActual === '2bach') generarPregunta2ndoBach(temaSeleccionadoActual);
+                }, 3000);
+            }
         }
     </script>
 </head>
 <body>
-    <h1>Bienvenido a mi proyecto</h1>
-    <p>Selecciona una de las dos opciones:</p>
-    <div class="botones">
-        <button class="btn-azul" onclick="opcionESP32()">¿Tiene una ESP32 conectada?</button>
-        <button class="btn-verde" onclick="opcionOnline()">¿Quiere jugar online?</button>
-    </div>
+    <main id="app">
+        <h1>Cargando...</h1>
+    </main>
 </body>
 </html>
