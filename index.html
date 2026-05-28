@@ -1141,6 +1141,11 @@ async function savePoints() {
                     preguntaHTML = `<p>Resuelve: ${a}x ${formatSigned(b)} = ${c}</p>`;
                     correcta = String(x);
                     tituloTema = 'Ecuaciones de 1º grado';
+                    opciones = [correcta];
+                    while (opciones.length < 4) {
+                        const opt = String(x + randomInt(-4, 4));
+                        if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                    }
                 } break;
                 case 'ecuacion2': {
                     let r1 = randomInt(-4, 4);
@@ -1152,6 +1157,11 @@ async function savePoints() {
                     preguntaHTML = `<p>Encuentra una solución de: ${a}x² ${formatSigned(b)}x ${formatSigned(c)} = 0</p>`;
                     correcta = String(r1);
                     tituloTema = 'Ecuaciones de 2º grado';
+                    opciones = [correcta];
+                    while (opciones.length < 4) {
+                        const opt = String(r1 + randomInt(-3, 3));
+                        if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                    }
                 } break;
                 case 'sistema': {
                     if (Math.random() < 0.5) {
@@ -1161,6 +1171,11 @@ async function savePoints() {
                         let n = x - y;
                         preguntaHTML = `<p>En el sistema:<br>x + y = ${m}<br>x - y = ${n}<br>¿Cuál es x?</p>`;
                         correcta = String(x);
+                        opciones = [correcta];
+                        while (opciones.length < 4) {
+                            const opt = String(x + randomInt(-4, 4));
+                            if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                        }
                     } else {
                         let x = randomInt(-3, 8);
                         let y = randomInt(-3, 8);
@@ -1172,6 +1187,11 @@ async function savePoints() {
                         let f = c * x + d * y;
                         preguntaHTML = `<p>En el sistema:<br>${a}x + ${b}y = ${e}<br>${c}x + ${d}y = ${f}<br>¿Cuál es y?</p>`;
                         correcta = String(y);
+                        opciones = [correcta];
+                        while (opciones.length < 4) {
+                            const opt = String(y + randomInt(-4, 4));
+                            if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                        }
                     }
                     tituloTema = 'Sistemas lineales';
                 } break;
@@ -1182,11 +1202,21 @@ async function savePoints() {
                         let valor = randomInt(-4, 10);
                         preguntaHTML = `<p>Si f(x) = ${m}x ${formatSigned(b)}, ¿cuánto vale f(${valor})?</p>`;
                         correcta = String(m * valor + b);
+                        opciones = [correcta];
+                        while (opciones.length < 4) {
+                            const opt = String(m * valor + b + randomInt(-4, 4));
+                            if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                        }
                     } else {
                         let x = randomInt(-4, 8);
                         let resultado = m * x + b;
                         preguntaHTML = `<p>Si f(x) = ${m}x ${formatSigned(b)} y f(x) = ${resultado}, ¿cuál es x?</p>`;
                         correcta = String(x);
+                        opciones = [correcta];
+                        while (opciones.length < 4) {
+                            const opt = String(x + randomInt(-4, 4));
+                            if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                        }
                     }
                     tituloTema = 'Funciones lineales';
                 } break;
@@ -1199,12 +1229,19 @@ async function savePoints() {
                         let m = (y2 - y1) / (x2 - x1);
                         preguntaHTML = `<p>¿Cuál es la pendiente de la recta que pasa por (${x1},${y1}) y (${x2},${y2})?</p>`;
                         correcta = formatNumber(m, 2);
+                        opciones = [correcta];
+                        while (opciones.length < 4) {
+                            const value = parseFloat(correcta) + (Math.random() * 0.8 - 0.4);
+                            const opt = formatNumber(value, 2);
+                            if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                        }
                         tituloTema = 'Pendientes';
                     } else {
                         let m = randomInt(-3, 4);
                         let b = randomInt(-4, 5);
                         preguntaHTML = `<p>Si una recta tiene pendiente ${m} y ordenada en el origen ${b}, ¿cuál es su ecuación?</p>`;
                         correcta = `y = ${m}x ${formatSigned(b)}`;
+                        opciones = [correcta, `y = ${m}x ${formatSigned(b + 1)}`, `y = ${m}x ${formatSigned(b - 1)}`, `y = ${m + 1}x ${formatSigned(b)}`];
                         tituloTema = 'Rectas';
                     }
                 } break;
@@ -1215,12 +1252,24 @@ async function savePoints() {
                         let c = Math.sqrt(a * a + b * b);
                         preguntaHTML = `<p>En un triángulo rectángulo los catetos miden ${a} y ${b}. ¿Cuál es la hipotenusa (aprox)?</p>`;
                         correcta = formatNumber(c, 2);
+                        opciones = [correcta];
+                        while (opciones.length < 4) {
+                            const value = c + (Math.random() * 2 - 1);
+                            const opt = formatNumber(value, 2);
+                            if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                        }
                     } else {
                         let a = randomInt(3, 8);
                         let c = randomInt(a + 2, 12);
                         let b = Math.sqrt(c * c - a * a);
                         preguntaHTML = `<p>En un triángulo rectángulo la hipotenusa es ${c} y un cateto mide ${a}. ¿Cuál es el otro cateto (aprox)?</p>`;
                         correcta = formatNumber(b, 2);
+                        opciones = [correcta];
+                        while (opciones.length < 4) {
+                            const value = b + (Math.random() * 2 - 1);
+                            const opt = formatNumber(value, 2);
+                            if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                        }
                     }
                     tituloTema = 'Teorema de Pitágoras';
                 } break;
@@ -1230,19 +1279,23 @@ async function savePoints() {
                         let altura = randomInt(2, 10);
                         preguntaHTML = `<p>¿Cuál es el área de un rectángulo de base ${base} y altura ${altura}?</p>`;
                         correcta = String(base * altura);
-                        tituloTema = 'Área de rectángulo';
                     } else if (Math.random() < 0.8) {
                         let base = randomInt(2, 10);
                         let altura = randomInt(2, 10);
                         preguntaHTML = `<p>¿Cuál es el área de un triángulo de base ${base} y altura ${altura}?</p>`;
                         correcta = String((base * altura) / 2);
-                        tituloTema = 'Área de triángulo';
                     } else {
                         let lado = randomInt(2, 6);
                         preguntaHTML = `<p>¿Cuál es el volumen de un cubo de lado ${lado}?</p>`;
                         correcta = String(lado * lado * lado);
-                        tituloTema = 'Volumen de cubo';
                     }
+                    opciones = [correcta];
+                    while (opciones.length < 4) {
+                        const value = parseFloat(correcta) + (Math.random() * 4 - 2);
+                        const opt = correcta.includes('.') ? formatNumber(value, 2) : String(Math.max(0, Number(correcta) + randomInt(-4, 4)));
+                        if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                    }
+                    tituloTema = 'Área y volumen';
                 } break;
                 case 'estadistica': {
                     let nums = [];
@@ -1259,18 +1312,38 @@ async function savePoints() {
                     if (tipo < 0.35) {
                         preguntaHTML = `<p>Calcula la media de: ${nums.join(', ')}</p>`;
                         correcta = formatNumber(media, 1);
+                        opciones = [correcta];
+                        while (opciones.length < 4) {
+                            const opt = formatNumber(media + (Math.random() * 4 - 2), 1);
+                            if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                        }
                         tituloTema = 'Media';
                     } else if (tipo < 0.7) {
                         preguntaHTML = `<p>Calcula la mediana de: ${nums.join(', ')}</p>`;
                         correcta = String(mediana);
+                        opciones = [correcta];
+                        while (opciones.length < 4) {
+                            const opt = String(Math.max(0, mediana + randomInt(-3, 3)));
+                            if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                        }
                         tituloTema = 'Mediana';
                     } else if (tipo < 0.9) {
                         preguntaHTML = `<p>¿Cuál es la moda de: ${nums.join(', ')}?</p>`;
                         correcta = moda;
+                        opciones = [correcta];
+                        while (opciones.length < 4) {
+                            const opt = String(randomInt(1, 15));
+                            if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                        }
                         tituloTema = 'Moda';
                     } else {
                         preguntaHTML = `<p>¿Cuál es el rango de: ${nums.join(', ')}?</p>`;
                         correcta = String(sorted[sorted.length - 1] - sorted[0]);
+                        opciones = [correcta];
+                        while (opciones.length < 4) {
+                            const opt = String(Math.max(0, Number(correcta) + randomInt(-4, 4)));
+                            if (opt !== correcta && !opciones.includes(opt)) opciones.push(opt);
+                        }
                         tituloTema = 'Rango';
                     }
                 } break;
